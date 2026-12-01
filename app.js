@@ -149,8 +149,8 @@ function row(v) {
     if (f.t === 'timers') { f.keys.forEach(function (kv) { if (d[kv[0]]) o[kv[0]] = hms(d[kv[0]]); }); return; }
     val = d[f.k]; if (Array.isArray(val)) val = val.join(' | '); if (val != null) o[f.k] = val;
   });
-  if (d.t_hang && d.t_tra) o.hang_s = Math.round((d.t_tra - d.t_hang) / 1000);
-  if (d.t_tra && d.t_nhan) o.cho_s = Math.round((d.t_nhan - d.t_tra) / 1000);
+  if (d.t_hang && d.t_tra && d.t_tra >= d.t_hang) o.hang_s = Math.round((d.t_tra - d.t_hang) / 1000);
+  if (d.t_tra && d.t_nhan && d.t_nhan >= d.t_tra) o.cho_s = Math.round((d.t_nhan - d.t_tra) / 1000);
   if (d.d_khach != null && d.d_trong != null && d.d_khach + d.d_trong > 0) o.kin = Math.round(100 * d.d_khach / (d.d_khach + d.d_trong));
   var ps = G.priceKeys.slice(0, 6).map(function (k) { return d[k]; }).filter(function (x) { return typeof x === 'number'; });
   if (ps.length) o.gia6 = Math.round(10 * ps.reduce(function (a, b) { return a + b; }, 0) / ps.length) / 10;
@@ -300,7 +300,7 @@ function timersH(f, v) {
 }
 function tsum(v) {
   var d = v.d, n = Date.now();
-  var a = d.t_hang ? (d.t_tra ? Math.round((d.t_tra - d.t_hang) / 1000) : Math.round((n - d.t_hang) / 1000)) : null;
+  var a = d.t_hang ? (d.t_tra ? (d.t_tra >= d.t_hang ? Math.round((d.t_tra - d.t_hang) / 1000) : null) : Math.round((n - d.t_hang) / 1000)) : null;
   var b = d.t_tra ? (d.t_nhan ? Math.round((d.t_nhan - d.t_tra) / 1000) : Math.round((n - d.t_tra) / 1000)) : null;
   return 'Xếp hàng: ' + (a == null ? '–' : dur(a) + (d.t_tra ? '' : ' (đang chạy)')) + '<br>Chờ món: ' + (b == null ? '–' : dur(b) + (d.t_nhan ? '' : ' (đang chạy)'));
 }
@@ -403,7 +403,7 @@ var actions = {
   cnt0: function (t) { var k = t.dataset.k; if (cur().d[k] == null) { setD(k, 0); showCnt(k); } },
   pref: function (t) { var k = t.dataset.k; setD(k, +t.dataset.v); refreshPrice(k); },
   pno: function (t) { var k = t.dataset.k; setD(k, cur().d[k] === 'x' ? null : 'x'); refreshPrice(k); },
-  stamp: function (t) { var k = t.dataset.k, v = cur(), set = function () { v.d[k] = Date.now(); touch(v); refreshTimers(); }; if (v.d[k]) dlg('<h2>Bấm lại?</h2><p>Giờ đã bấm lúc ' + hms(v.d[k]) + ' sẽ bị thay bằng giờ bây giờ.</p>', [{ t: 'Giữ giờ cũ' }, { t: 'Bấm lại', c: 'p', fn: set }]); else set(); },
+  stamp: function (t) { var k = t.dataset.k, v = cur(), set = function () { v.d[k] = Date.now(); touch(v); refreshTimers(); if (k === 't_tra' && !v.d.t_hang) toast('Bạn chưa bấm nút 1, nên xếp hàng sẽ để trống.'); if (k === 't_nhan' && !v.d.t_tra) toast('Bạn chưa bấm nút 2, nên chờ món sẽ để trống.'); }; if (v.d[k]) dlg('<h2>Bấm lại?</h2><p>Giờ đã bấm lúc ' + hms(v.d[k]) + ' sẽ bị thay bằng giờ bây giờ.</p>', [{ t: 'Giữ giờ cũ' }, { t: 'Bấm lại', c: 'p', fn: set }]); else set(); },
   cam: function (t) { openFile(t.dataset.k, true); },
   pick: function (t) { openFile(t.dataset.k, false); },
   phx: function (t) { removePhoto(t.dataset.id); },
@@ -422,7 +422,7 @@ function pcnt() { var e = $('#pcnt'), v = cur(); if (e) { e.textContent = answer
 function refreshTimers() { var f = FM.timers, v = cur(), box = $('.tm'); if (!box) return; var wrap = box.parentNode; var tmp = document.createElement('div'); tmp.innerHTML = timersH(f, v); wrap.parentNode.replaceChild(tmp.firstChild, wrap); renderTop(); }
 function onInput(t, final) {
   var k = t.dataset.k, f = FM[k] || {}, isNum = t.tagName === 'INPUT';
-  if (isNum) { var m = t.dataset.m || f.m || 'n', n = parseNum(t.value, m); if (t.value.trim() === '') setD(k, null); else if (n != null) { setD(k, n); if (final) t.value = n; } if (m === 'p') { var rf = t.closest('.prow').querySelector('.pref'); if (rf) rf.classList.toggle('s', cur().d[k] === +rf.dataset.v); pcnt(); } }
+  if (isNum) { var m = t.dataset.m || f.m || 'n', n = parseNum(t.value, m); if (t.value.trim() === '') setD(k, null); else if (n != null) { setD(k, n); if (final) { t.value = n; if (m === 'p' && (n < 10 || n > 150)) toast('Giá ' + n + ' nghìn có vẻ lạ. Nhập theo nghìn đồng, ví dụ 45 hoặc 45k.'); } } else if (final) { toast('Chưa hiểu số này. Gõ số, ví dụ 45.'); } if (m === 'p') { var rf = t.closest('.prow').querySelector('.pref'); if (rf) rf.classList.toggle('s', cur().d[k] === +rf.dataset.v); pcnt(); } }
   else setD(k, t.value.trim().slice(0, 500));
 }
 $('#app').addEventListener('click', function (e) { var t = e.target.closest('[data-a]'); if (!t || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') return; var a = actions[t.dataset.a]; if (a) a(t, e); });
@@ -450,6 +450,8 @@ function removePhoto(id) {
 
 // ---------- chạy ----------
 setInterval(function () { var e = $('#tsum'); if (e && V.t === 'step' && cur()) e.innerHTML = tsum(cur()); }, 1000);
+document.addEventListener('focusin', function (e) { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'file') document.body.classList.add('kb'); });
+document.addEventListener('focusout', function () { setTimeout(function () { var a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA)$/.test(a.tagName)) document.body.classList.remove('kb'); }, 80); });
 window.addEventListener('online', function () { backoff = 0; updPill(); pump(); });
 window.addEventListener('offline', updPill);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) { updPill(); pump(); } });
