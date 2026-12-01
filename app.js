@@ -72,7 +72,7 @@ function nextJob() {
   if (S.dels.length) return function () { return sendDel(S.dels[0]); };
   return null;
 }
-function sendVisit(v) { var rev = v.rev; return post({ a: 'u', id: v.id, f: row(v) }).then(function () { v.sent = rev; save(); }); }
+function sendVisit(v) { var rev = v.rev; return post({ a: 'u', id: v.id, f: row(v) }).then(function () { v.sent = rev; if (v.st === 'Đã hủy' && v.sent === v.rev) delete S.visits[v.id]; save(); }); }
 function sendPhoto(v, p) {
   return getBlob(p.id).then(function (b) {
     if (!b) { p.st = 'lost'; save(); return; }
@@ -124,7 +124,7 @@ function needs(v) {
   G.steps.forEach(function (s, i) {
     s.f.forEach(function (f) {
       if (!f.req) return; var ok, lab = f.l;
-      if (f.t === 'photo') { ok = phCount(v, f.k) >= (f.min || 1); lab = 'Ảnh: ' + f.l; }
+      if (f.t === 'photo') { ok = phCount(v, f.k) >= (f.min || 1); lab = f.h || f.l; }
       else if (f.t === 'prices') { ok = answeredPrices(v) >= f.need; lab = 'Giá: ít nhất ' + f.need + ' món (hoặc "Không bán")'; }
       else if (f.t === 'timers') { ok = !!(v.d.t_tra && v.d.t_nhan); lab = 'Bấm giờ: trả tiền xong và nhận ly'; }
       else { var x = v.d[f.k]; ok = x != null && x !== '' && !(Array.isArray(x) && !x.length); }
@@ -412,7 +412,7 @@ var actions = {
     if (miss.length) dlg('<h2>Còn thiếu ' + miss.length + ' mục</h2><ul class="t">' + miss.slice(0, 6).map(function (x) { return '<li>' + esc(x.l) + '</li>'; }).join('') + '</ul>', [{ t: 'Quay lại bổ sung' }, { t: 'Vẫn nộp', c: 'p', fn: fin }]); else fin();
   }
 };
-function dropVisit(v) { v.ph.forEach(function (p) { delBlob(p.id); if (p.st === 'ok') S.dels.push({ id: p.id }); }); delete S.visits[v.id]; if (S.cur === v.id) S.cur = ''; save(); schedulePump(0); }
+function dropVisit(v) { v.ph.forEach(function (p) { delBlob(p.id); if (p.st === 'ok') S.dels.push({ id: p.id }); }); v.ph = []; v.st = 'Đã hủy'; if (S.cur === v.id) S.cur = ''; touch(v); schedulePump(0); }
 function showCnt(k) { var e = $('#c_' + k), val = cur().d[k]; if (e) { e.textContent = val == null ? '–' : val; e.classList.toggle('e', val == null); } }
 function refreshPrice(k) {
   var v = cur(), val = v.d[k], card = $('[data-k="' + k + '"][data-a=in]'); if (!card) return; var row = card.closest('.prow'), ref = row.querySelector('.pref'), no = row.querySelector('.pno');
@@ -422,7 +422,7 @@ function pcnt() { var e = $('#pcnt'), v = cur(); if (e) { e.textContent = answer
 function refreshTimers() { var f = FM.timers, v = cur(), box = $('.tm'); if (!box) return; var wrap = box.parentNode; var tmp = document.createElement('div'); tmp.innerHTML = timersH(f, v); wrap.parentNode.replaceChild(tmp.firstChild, wrap); renderTop(); }
 function onInput(t, final) {
   var k = t.dataset.k, f = FM[k] || {}, isNum = t.tagName === 'INPUT';
-  if (isNum) { var m = t.dataset.m || f.m || 'n', n = parseNum(t.value, m); if (t.value.trim() === '') setD(k, null); else if (n != null) { setD(k, n); if (final) { t.value = n; if (m === 'p' && (n < 10 || n > 150)) toast('Giá ' + n + ' nghìn có vẻ lạ. Nhập theo nghìn đồng, ví dụ 45 hoặc 45k.'); } } else if (final) { toast('Chưa hiểu số này. Gõ số, ví dụ 45.'); } if (m === 'p') { var rf = t.closest('.prow').querySelector('.pref'); if (rf) rf.classList.toggle('s', cur().d[k] === +rf.dataset.v); pcnt(); } }
+  if (isNum) { var m = t.dataset.m || f.m || 'n', n = parseNum(t.value, m); if (n != null && f.max && n > f.max) { if (final) toast('Số này lớn quá (tối đa ' + f.max + '). Kiểm tra lại nhé.'); return; } if (t.value.trim() === '') setD(k, null); else if (n != null) { setD(k, n); if (final) { t.value = n; if (m === 'p' && (n < 10 || n > 150)) toast('Giá ' + n + ' nghìn có vẻ lạ. Nhập theo nghìn đồng, ví dụ 45 hoặc 45k.'); } } else if (final) { toast('Chưa hiểu số này. Gõ số, ví dụ 45.'); } if (m === 'p') { var rf = t.closest('.prow').querySelector('.pref'); if (rf) rf.classList.toggle('s', cur().d[k] === +rf.dataset.v); pcnt(); } }
   else setD(k, t.value.trim().slice(0, 500));
 }
 $('#app').addEventListener('click', function (e) { var t = e.target.closest('[data-a]'); if (!t || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') return; var a = actions[t.dataset.a]; if (a) a(t, e); });
